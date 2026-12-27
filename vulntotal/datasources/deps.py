@@ -8,6 +8,7 @@
 #
 
 import logging
+import re
 from typing import Iterable
 from urllib.parse import quote
 
@@ -81,7 +82,23 @@ def parse_advisory(advisory, purl) -> Iterable[VendorData]:
     """
     package = advisory["packages"][0]
     affected_versions = [event["version"] for event in package["versionsAffected"]]
-    fixed_versions = [event["version"] for event in package["versionsUnaffected"]]
+
+    affected = package.get("affected") or ""
+    fixed_versions = []
+
+    if affected.startswith("{") and affected.endswith("}"):
+        for version_range in affected[1:-1].split(","):
+            version_range = version_range.strip()
+
+            if not re.fullmatch(
+                r"[\[(][^:,()\[\]]+:[^:,()\[\]]+[\])]",
+                version_range,
+            ):
+                continue
+
+            upper_bound = version_range.split(":", 1)[1][:-1].strip()
+            fixed_versions.append(upper_bound)
+
     yield VendorData(
         purl=PackageURL(purl.type, purl.namespace, purl.name),
         aliases=sorted(set(advisory["aliases"])),
