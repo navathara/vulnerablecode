@@ -15,7 +15,8 @@ from unittest.mock import patch
 from django.test import TestCase
 from django.utils import timezone
 from packageurl import PackageURL
-from univers.version_range import VersionRange
+from univers.version_range import VersionRange        self.assertEqual(1, impacted_package_qs().count())
+
 
 from vulnerabilities.importer import AdvisoryDataV2
 from vulnerabilities.importer import AffectedPackageV2
@@ -166,3 +167,20 @@ class TestUnfurlVersionRangePipeline(TestCase):
         impact.save()
 
         self.assertEqual(1, impacted_package_qs().count())
+    @patch("vulnerabilities.pipelines.v2_improvers.unfurl_version_range.get_purl_versions")
+    def test_invalid_registry_version_does_not_discard_valid_versions(self, mock_fetch):
+        insert_advisory_v2(
+            advisory=self.advisory1,
+            pipeline_id="test_pipeline_v2",
+            logger=self.logger.write,
+            datasource_id="test",
+        )
+
+        mock_fetch.return_value = {"3.4.1", "3.9.0", "invalid-version", "4.0.0"}
+
+        pipeline = UnfurlVersionRangePipeline()
+        pipeline.execute()
+
+        impact = AdvisoryV2.objects.first().impacted_packages.first()
+
+        self.assertEqual(2, impact.affecting_packages.count())
